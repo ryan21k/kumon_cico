@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/server';
 import { requireAdmin, requireAuth } from '@/lib/auth';
 import { logAuditEvent } from '@/lib/audit';
+import { createAuthUser, deleteAuthUser } from '@/lib/supabaseAdmin';
 import { z } from 'zod';
 
 const CreateStaffSchema = z.object({
@@ -78,26 +79,27 @@ export async function POST(request: NextRequest) {
 
     if (staffError) throw staffError;
 
-    // Create Supabase auth user
-    const { data: authData, error: authError } = await supabase.auth.admin.createUser({
+    // Create Supabase auth user via direct REST API
+    const authUserData = await createAuthUser({
       email: data.email,
       password: data.password,
       email_confirm: true,
     });
 
-    if (authError) {
-      // Rollback staff record
-      await supabase.from('staff').delete().eq('staff_id', staffMember.staff_id);
-      throw authError;
-    }
-
     // Create users record linking auth to staff
-    await supabase.from('users').insert({
-      auth_id: authData.user.id,
+    const { error: usersError } = await supabase.from('users').insert({
+      auth_id: authUserData.id,
       email: data.email,
       role: 'staff',
       staff_id: staffMember.staff_id,
     });
+
+    if (usersError) {
+      // Rollback staff record and auth user
+      await supabase.from('staff').delete().eq('staff_id', staffMember.staff_id);
+      await deleteAuthUser(authUserData.id).catch(() => {});
+      throw usersError;
+    }
 
     await logAuditEvent(user.user_id, 'staff_created', 'staff', staffMember.staff_id, { name: `${data.first_name} ${data.last_name}`, email: data.email });
 
