@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createServiceClient } from '@/lib/supabase/server';
 import { requireAdmin } from '@/lib/auth';
 import { logAuditEvent } from '@/lib/audit';
+import { createAuthUser, deleteAuthUser } from '@/lib/supabaseAdmin';
 import { z } from 'zod';
 
 const CreateGuestSchema = z.object({
@@ -10,7 +11,7 @@ const CreateGuestSchema = z.object({
   role: z.literal('guest'),
 });
 
-/** List all non-admin users (for admin management). */
+/** List all users (for admin management). */
 export async function GET() {
   try {
     await requireAdmin();
@@ -33,36 +34,56 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const parsed = CreateGuestSchema.safeParse(body);
     if (!parsed.success) {
-      return NextResponse.json({ error: 'Invalid input', details: parsed.error.flatten() }, { status: 400 });
+      return NextResponse.json(
+        { error: 'Invalid input', details: parsed.error.flatten() },
+        { status: 400 }
+      );
     }
 
     const { email, password } = parsed.data;
     const supabase = createServiceClient();
 
-    // Create Supabase Auth user
-    const { data: authData, error: authError } = await supabase.auth.admin.createUser({
-      email,
-      password,
-      email_confirm: true,
-    });
-    if (authError) throw authError;
+    // Check if a users row already exists for this email to avoid duplicates
+    const { data: existing } = await supabase
+      .from('users')
+      .select('user_id')
+      .eq('email', email)
+      .single();
+    if (existing) {
+      return NextResponse.json(
+        { error: 'An account with this email already exists.' },
+        { status: 409 }
+      );
+    }
 
-    // Create users row with guest role (no staff_id)
+    // Create the Supabase Auth user via direct REST API (works with all key formats)
+    const authUser = await createAuthUser({ email, password, email_confirm: true });
+
+    // Create users row with guest role
     const { data: newUser, error: userError } = await supabase
       .from('users')
-      .insert({ auth_id: authData.user.id, email, role: 'guest' })
+      .insert({ auth_id: authUser.id, email, role: 'guest' })
       .select()
       .single();
+
     if (userError) {
-      // Rollback auth user
-      await supabase.auth.admin.deleteUser(authData.user.id);
+      // Rollback the auth user to avoid orphaned accounts
+      await deleteAuthUser(authUser.id).catch(() => {});
       throw userError;
     }
 
-    await logAuditEvent(adminUser.user_id, 'guest_user_created', 'users', newUser.user_id, { email });
+    await logAuditEvent(
+      adminUser.user_id,
+      'guest_user_created',
+      'users',
+      newUser.user_id,
+      { email }
+    );
+
     return NextResponse.json(newUser, { status: 201 });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Error';
-    return NextResponse.json({ error: msg }, { status: msg === 'Unauthorized' ? 401 : 500 });
+    const msg = err instanceof Error ? err.message : 'Error creating account';
+    const status = msg === 'Unauthorized' ? 401 : 500;
+    return NextResponse.json({ error: msg }, { status });
   }
 }
