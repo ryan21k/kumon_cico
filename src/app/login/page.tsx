@@ -47,6 +47,8 @@ function LoginForm() {
 
       if (appUser?.role === 'admin') {
         router.push('/admin');
+      } else if (appUser?.role === 'guest') {
+        router.push('/guest');
       } else {
         router.push('/staff');
       }

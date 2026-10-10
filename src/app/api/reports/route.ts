@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServiceClient } from '@/lib/supabase/server';
-import { requireAuth } from '@/lib/auth';
+import { requireStaffOrAdmin } from '@/lib/auth';
 import { differenceInMinutes } from 'date-fns';
 
 export async function GET(request: NextRequest) {
   try {
-    const user = await requireAuth();
+    const user = await requireStaffOrAdmin();
     if (user.role === 'staff' && !user.staff?.perm_view_reports) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }

@@ -4,9 +4,10 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { StatCard, Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Table, TableHead, TableBody, Th, Td, Tr } from '@/components/ui/Table';
-import { Users, UserCheck, Clock, AlertTriangle, Activity } from 'lucide-react';
+import { Users, UserCheck, AlertTriangle, Activity } from 'lucide-react';
 import { DashboardStats } from '@/types';
 import { format } from 'date-fns';
+import { subscribeDashboard } from '@/lib/dashboardChannel';
 
 export default function AdminDashboard() {
   const [stats, setStats] = useState<DashboardStats | null>(null);
@@ -20,12 +21,19 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     load();
-    // Poll overtime every 60 seconds
-    const overtimeInterval = setInterval(async () => {
-      await fetch('/api/overtime/check', { method: 'POST' });
-      load();
-    }, 60000);
-    return () => clearInterval(overtimeInterval);
+    // Poll every 10 seconds as a reliable cross-device fallback
+    const pollInterval = setInterval(load, 10000);
+    // Also check overtime on the same cadence
+    const overtimeInterval = setInterval(() => {
+      fetch('/api/overtime/check', { method: 'POST' }).catch(() => {});
+    }, 10000);
+    // Immediately refresh when the kiosk scans (same browser, any tab)
+    const unsubscribe = subscribeDashboard(load);
+    return () => {
+      clearInterval(pollInterval);
+      clearInterval(overtimeInterval);
+      unsubscribe();
+    };
   }, [load]);
 
   const now = new Date();

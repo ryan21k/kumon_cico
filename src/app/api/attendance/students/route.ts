@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServiceClient } from '@/lib/supabase/server';
-import { requireAuth } from '@/lib/auth';
+import { requireStaffOrAdmin } from '@/lib/auth';
 
 export async function GET(request: NextRequest) {
   try {
-    const user = await requireAuth();
+    const user = await requireStaffOrAdmin();
 
     // Staff without history permission only see today
     if (user.role === 'staff' && !user.staff?.perm_view_student_history) {

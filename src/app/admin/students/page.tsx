@@ -11,17 +11,33 @@ import { Alert } from '@/components/ui/Alert';
 import { Student } from '@/types';
 import { Plus, Search, Pencil, UserX, UserCheck } from 'lucide-react';
 
+type ParentForm = {
+  first_name: string;
+  last_name: string;
+  phone: string;
+  notification_enabled: boolean;
+};
+
 type FormData = {
-  first_name: string; last_name: string; barcode_id: string;
-  subjects: number; allocated_minutes: number; active: boolean;
-  parent_first_name: string; parent_last_name: string;
-  parent_phone: string; notification_enabled: boolean;
+  first_name: string;
+  last_name: string;
+  barcode_id: string;
+  subjects: number;
+  allocated_minutes: number;
+  active: boolean;
+  parent: ParentForm;
+  parent2: ParentForm;
+};
+
+const emptyParent: ParentForm = {
+  first_name: '', last_name: '', phone: '', notification_enabled: true,
 };
 
 const emptyForm: FormData = {
   first_name: '', last_name: '', barcode_id: '', subjects: 1,
   allocated_minutes: 30, active: true,
-  parent_first_name: '', parent_last_name: '', parent_phone: '', notification_enabled: true,
+  parent: { ...emptyParent },
+  parent2: { ...emptyParent },
 };
 
 export default function StudentsPage() {
@@ -57,19 +73,29 @@ export default function StudentsPage() {
   function openEdit(s: Student) {
     setEditing(s);
     setForm({
-      first_name: s.first_name, last_name: s.last_name,
-      barcode_id: s.barcode_id ?? '', subjects: s.subjects,
-      allocated_minutes: s.allocated_minutes, active: s.active,
-      parent_first_name: s.parent?.first_name ?? '',
-      parent_last_name: s.parent?.last_name ?? '',
-      parent_phone: s.parent?.phone_number ?? '',
-      notification_enabled: s.parent?.notification_enabled ?? true,
+      first_name: s.first_name,
+      last_name: s.last_name,
+      barcode_id: s.barcode_id ?? '',
+      subjects: s.subjects,
+      allocated_minutes: s.allocated_minutes,
+      active: s.active,
+      parent: {
+        first_name: s.parent?.first_name ?? '',
+        last_name: s.parent?.last_name ?? '',
+        phone: s.parent?.phone_number ?? '',
+        notification_enabled: s.parent?.notification_enabled ?? true,
+      },
+      parent2: {
+        first_name: s.parent2?.first_name ?? '',
+        last_name: s.parent2?.last_name ?? '',
+        phone: s.parent2?.phone_number ?? '',
+        notification_enabled: s.parent2?.notification_enabled ?? true,
+      },
     });
     setError('');
     setModalOpen(true);
   }
 
-  // Auto-set allocated minutes based on subjects (can be overridden)
   function handleSubjectsChange(val: number) {
     setForm((f) => ({
       ...f, subjects: val,
@@ -77,32 +103,55 @@ export default function StudentsPage() {
     }));
   }
 
+  function setParent(which: 'parent' | 'parent2', field: keyof ParentForm, value: string | boolean) {
+    setForm((f) => ({ ...f, [which]: { ...f[which], [field]: value } }));
+  }
+
+  /** Build the parent payload for the API — only send if any field is non-empty. */
+  function buildParentPayload(pf: ParentForm, existingId?: string) {
+    const hasData = pf.first_name || pf.last_name || pf.phone;
+    if (!hasData) return undefined;
+    return {
+      parent_id: existingId,
+      first_name: pf.first_name,
+      last_name: pf.last_name,
+      phone_number: pf.phone,
+      notification_enabled: pf.notification_enabled,
+    };
+  }
+
   async function handleSave() {
     setError('');
     setSaving(true);
     try {
       const body: Record<string, unknown> = {
-        first_name: form.first_name, last_name: form.last_name,
+        first_name: form.first_name,
+        last_name: form.last_name,
         barcode_id: form.barcode_id || undefined,
-        subjects: form.subjects, allocated_minutes: form.allocated_minutes,
+        subjects: form.subjects,
+        allocated_minutes: form.allocated_minutes,
         active: form.active,
       };
-      if (form.parent_first_name || form.parent_phone) {
-        body.parent = {
-          parent_id: editing?.parent?.parent_id,
-          first_name: form.parent_first_name, last_name: form.parent_last_name,
-          phone_number: form.parent_phone, notification_enabled: form.notification_enabled,
-        };
-      }
+
+      const p1 = buildParentPayload(form.parent, editing?.parent?.parent_id);
+      const p2 = buildParentPayload(form.parent2, editing?.parent2?.parent_id);
+      if (p1) body.parent = p1;
+      if (p2) body.parent2 = p2;
 
       const url = editing ? `/api/students/${editing.student_id}` : '/api/students';
       const method = editing ? 'PATCH' : 'POST';
-      const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const res = await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
       const data = await res.json();
       if (!res.ok) { setError(data.error ?? 'Failed to save.'); return; }
       setModalOpen(false);
       load();
-    } finally { setSaving(false); }
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function toggleActive(s: Student) {
@@ -148,16 +197,17 @@ export default function StudentsPage() {
                 <Th>Barcode</Th>
                 <Th>Subjects</Th>
                 <Th>Allotted Time</Th>
-                <Th>Parent</Th>
+                <Th>Parent 1</Th>
+                <Th>Parent 2</Th>
                 <Th>Status</Th>
                 <Th className="text-right">Actions</Th>
               </tr>
             </TableHead>
             <TableBody>
               {loading ? (
-                <tr><Td colSpan={7} className="text-center py-8 text-gray-400">Loading…</Td></tr>
+                <tr><Td colSpan={8} className="text-center py-8 text-gray-400">Loading…</Td></tr>
               ) : students.length === 0 ? (
-                <tr><Td colSpan={7} className="text-center py-8 text-gray-400">No students found</Td></tr>
+                <tr><Td colSpan={8} className="text-center py-8 text-gray-400">No students found</Td></tr>
               ) : students.map((s) => (
                 <Tr key={s.student_id}>
                   <Td className="font-medium text-gray-900">{s.last_name}, {s.first_name}</Td>
@@ -167,6 +217,11 @@ export default function StudentsPage() {
                   <Td>
                     {s.parent
                       ? `${s.parent.first_name} ${s.parent.last_name}`
+                      : <span className="text-gray-400">—</span>}
+                  </Td>
+                  <Td>
+                    {s.parent2
+                      ? `${s.parent2.first_name} ${s.parent2.last_name}`
                       : <span className="text-gray-400">—</span>}
                   </Td>
                   <Td>
@@ -192,15 +247,22 @@ export default function StudentsPage() {
       </div>
 
       {/* Add/Edit Modal */}
-      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? 'Edit Student' : 'Add Student'} size="lg">
+      <Modal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title={editing ? 'Edit Student' : 'Add Student'}
+        size="lg"
+      >
         <div className="space-y-5">
           {error && <Alert variant="error">{error}</Alert>}
 
+          {/* Name */}
           <div className="grid grid-cols-2 gap-4">
             <Input label="First Name" value={form.first_name} onChange={(e) => setForm({ ...form, first_name: e.target.value })} required />
             <Input label="Last Name" value={form.last_name} onChange={(e) => setForm({ ...form, last_name: e.target.value })} required />
           </div>
 
+          {/* Barcode */}
           <Input
             label="Barcode ID"
             value={form.barcode_id}
@@ -208,45 +270,51 @@ export default function StudentsPage() {
             hint="Scan or enter the barcode value"
           />
 
+          {/* Subjects + allotted time */}
           <div className="grid grid-cols-2 gap-4">
-            <Select label="Subjects" value={form.subjects} onChange={(e) => handleSubjectsChange(Number(e.target.value))}>
-              {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => <option key={n} value={n}>{n}</option>)}
+            <Select
+              label="Subjects"
+              value={form.subjects}
+              onChange={(e) => handleSubjectsChange(Number(e.target.value))}
+            >
+              <option value={1}>1</option>
+              <option value={2}>2</option>
             </Select>
             <Input
               label="Allotted Time (minutes)"
               type="number"
-              min={1} max={480}
+              min={1}
+              max={480}
               value={form.allocated_minutes}
               onChange={(e) => setForm({ ...form, allocated_minutes: Number(e.target.value) })}
-              hint="Default: 30m (1 sub) / 60m (2 sub)"
+              hint="Default: 30m (1 subject) / 60m (2 subjects)"
             />
           </div>
 
-          <div className="border-t pt-4">
-            <p className="text-sm font-semibold text-gray-700 mb-3">Parent / Guardian</p>
-            <div className="grid grid-cols-2 gap-4">
-              <Input label="Parent First Name" value={form.parent_first_name} onChange={(e) => setForm({ ...form, parent_first_name: e.target.value })} />
-              <Input label="Parent Last Name" value={form.parent_last_name} onChange={(e) => setForm({ ...form, parent_last_name: e.target.value })} />
-            </div>
-            <div className="mt-3">
-              <Input
-                label="Phone Number"
-                type="tel"
-                value={form.parent_phone}
-                onChange={(e) => setForm({ ...form, parent_phone: e.target.value })}
-                hint="Used for SMS notifications (e.g. 5551234567)"
-              />
-            </div>
-            <label className="flex items-center gap-2 mt-3 text-sm text-gray-600 cursor-pointer">
-              <input type="checkbox" checked={form.notification_enabled} onChange={(e) => setForm({ ...form, notification_enabled: e.target.checked })} className="rounded" />
-              Send SMS notifications to parent
-            </label>
-          </div>
+          {/* Parent 1 */}
+          <ParentFields
+            label="Parent / Guardian 1"
+            value={form.parent}
+            onChange={(f) => setForm((prev) => ({ ...prev, parent: f }))}
+          />
 
+          {/* Parent 2 */}
+          <ParentFields
+            label="Parent / Guardian 2"
+            value={form.parent2}
+            onChange={(f) => setForm((prev) => ({ ...prev, parent2: f }))}
+          />
+
+          {/* Active toggle (edit only) */}
           {editing && (
             <div className="border-t pt-4">
               <label className="flex items-center gap-2 text-sm text-gray-600 cursor-pointer">
-                <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} className="rounded" />
+                <input
+                  type="checkbox"
+                  checked={form.active}
+                  onChange={(e) => setForm({ ...form, active: e.target.checked })}
+                  className="rounded"
+                />
                 Active student
               </label>
             </div>
@@ -260,6 +328,57 @@ export default function StudentsPage() {
           </div>
         </div>
       </Modal>
+    </div>
+  );
+}
+
+/** Reusable parent section inside the modal. */
+function ParentFields({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: ParentForm;
+  onChange: (v: ParentForm) => void;
+}) {
+  function set(field: keyof ParentForm, v: string | boolean) {
+    onChange({ ...value, [field]: v });
+  }
+
+  return (
+    <div className="border-t pt-4">
+      <p className="text-sm font-semibold text-gray-700 mb-3">{label}</p>
+      <div className="grid grid-cols-2 gap-4">
+        <Input
+          label="First Name"
+          value={value.first_name}
+          onChange={(e) => set('first_name', e.target.value)}
+        />
+        <Input
+          label="Last Name"
+          value={value.last_name}
+          onChange={(e) => set('last_name', e.target.value)}
+        />
+      </div>
+      <div className="mt-3">
+        <Input
+          label="Phone Number"
+          type="tel"
+          value={value.phone}
+          onChange={(e) => set('phone', e.target.value)}
+          hint="Used for SMS notifications (e.g. 5551234567)"
+        />
+      </div>
+      <label className="flex items-center gap-2 mt-3 text-sm text-gray-600 cursor-pointer">
+        <input
+          type="checkbox"
+          checked={value.notification_enabled}
+          onChange={(e) => set('notification_enabled', e.target.checked)}
+          className="rounded"
+        />
+        Send SMS notifications
+      </label>
     </div>
   );
 }

@@ -15,7 +15,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     .eq('auth_id', user.id)
     .single();
 
-  if (!appUser || appUser.role !== 'admin') redirect('/staff');
+  if (!appUser) redirect('/login');
+  if (appUser.role === 'guest') redirect('/guest');
+  if (appUser.role !== 'admin') redirect('/unauthorized');
 
   return (
     <AppShell role="admin" userName={appUser.email}>
