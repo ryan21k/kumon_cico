@@ -17,5 +17,6 @@ export default async function RootPage() {
 
   if (appUser?.role === 'admin') redirect('/admin');
   if (appUser?.role === 'staff') redirect('/staff');
+  if (appUser?.role === 'guest') redirect('/guest');
   redirect('/login');
 }

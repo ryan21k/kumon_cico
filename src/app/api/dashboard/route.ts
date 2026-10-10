@@ -3,11 +3,8 @@ import { createServiceClient } from '@/lib/supabase/server';
 import { requireAuth } from '@/lib/auth';
 import { getOvertimeStatus } from '@/lib/overtime';
 
-type PersonRecord = { first_name: string; last_name: string } | null;
-
 function personName(p: unknown): string {
   if (!p || typeof p !== 'object') return 'Unknown';
-  // Supabase returns joined rows as single object or array depending on relation cardinality
   const obj = Array.isArray(p) ? (p[0] as Record<string, unknown>) : (p as Record<string, unknown>);
   return `${obj.first_name ?? ''} ${obj.last_name ?? ''}`.trim();
 }
@@ -41,12 +38,6 @@ export async function GET() {
       .gte('check_out_time', `${today}T00:00:00`)
       .not('check_out_time', 'is', null);
 
-    const { count: overtimeCount } = await supabase
-      .from('notifications')
-      .select('*', { count: 'exact', head: true })
-      .eq('notification_type', 'overtime_alert')
-      .gte('created_at', `${today}T00:00:00`);
-
     const { data: recentStudentAtt } = await supabase
       .from('student_attendance')
       .select('attendance_id, check_in_time, check_out_time, student:student_id(first_name, last_name)')
@@ -54,18 +45,40 @@ export async function GET() {
       .order('check_in_time', { ascending: false })
       .limit(10);
 
+    // Build current students with live overtime status
     const currentStudents = (openStudentSessions ?? []).map((s) => {
-      const overtime = getOvertimeStatus(s.check_in_time as string, s.allocated_minutes as number);
+      const checkInTime = s.check_in_time as string;
+      const allocatedMinutes = s.allocated_minutes as number;
+
+      // Guard against bad data
+      if (!checkInTime || !Number.isFinite(allocatedMinutes) || allocatedMinutes <= 0) {
+        return {
+          attendance_id: s.attendance_id as string,
+          student_id: s.student_id as string,
+          name: personName(s.student),
+          check_in_time: checkInTime ?? '',
+          allocated_minutes: allocatedMinutes ?? 0,
+          is_overtime: false,
+          elapsed_minutes: 0,
+        };
+      }
+
+      const overtime = getOvertimeStatus(checkInTime, allocatedMinutes);
       return {
         attendance_id: s.attendance_id as string,
         student_id: s.student_id as string,
         name: personName(s.student),
-        check_in_time: s.check_in_time as string,
-        allocated_minutes: s.allocated_minutes as number,
+        check_in_time: checkInTime,
+        allocated_minutes: allocatedMinutes,
         is_overtime: overtime.isOvertime,
         elapsed_minutes: overtime.elapsedMinutes,
       };
     });
+
+    // Overtime count = students CURRENTLY checked in AND past their threshold.
+    // This is live and accurate: no stale notification rows, no already-checked-out students.
+    // Deduplication is inherent — one open session per student (enforced by scan logic).
+    const overtimeCount = currentStudents.filter((s) => s.is_overtime).length;
 
     const currentStaff = (openStaffSessions ?? []).map((s) => ({
       attendance_id: s.attendance_id as string,
@@ -108,7 +121,7 @@ export async function GET() {
       students_checked_in_today: checkedInToday ?? 0,
       students_checked_out_today: checkedOutToday ?? 0,
       staff_currently_in: currentStaff.length,
-      overtime_alerts: overtimeCount ?? 0,
+      overtime_alerts: overtimeCount,
       current_students: currentStudents,
       current_staff: currentStaff,
       recent_activity: recentActivity,

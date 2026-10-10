@@ -31,6 +31,10 @@ const staffNav: NavItem[] = [
   { href: '/staff/attendance', label: 'My Attendance', icon: <Clock size={18} /> },
 ];
 
+const guestNav: NavItem[] = [
+  { href: '/guest', label: 'Dashboard', icon: <LayoutDashboard size={18} /> },
+];
+
 interface SidebarProps {
   role: UserRole;
   userName: string;
@@ -39,7 +43,7 @@ interface SidebarProps {
 
 export function Sidebar({ role, userName, onLogout }: SidebarProps) {
   const pathname = usePathname();
-  const navItems = role === 'admin' ? adminNav : staffNav;
+  const navItems = role === 'admin' ? adminNav : role === 'guest' ? guestNav : staffNav;
 
   return (
     <aside className="w-56 bg-gray-900 text-gray-100 flex flex-col min-h-screen">
@@ -55,7 +59,7 @@ export function Sidebar({ role, userName, onLogout }: SidebarProps) {
       {/* Nav */}
       <nav className="flex-1 py-4 px-3 space-y-0.5">
         {navItems.map((item) => {
-          const active = item.href === '/admin' || item.href === '/staff'
+          const active = item.href === '/admin' || item.href === '/staff' || item.href === '/guest'
             ? pathname === item.href
             : pathname.startsWith(item.href);
           return (

@@ -23,9 +23,19 @@ export async function requireAdmin(): Promise<AppUser> {
   return user;
 }
 
+/** Any authenticated user with a known role (admin, staff, or guest). */
 export async function requireAuth(): Promise<AppUser> {
   const user = await getCurrentUser();
   if (!user) {
+    throw new Error('Unauthorized');
+  }
+  return user;
+}
+
+/** Admin or staff only — guests are rejected. */
+export async function requireStaffOrAdmin(): Promise<AppUser> {
+  const user = await getCurrentUser();
+  if (!user || user.role === 'guest') {
     throw new Error('Unauthorized');
   }
   return user;

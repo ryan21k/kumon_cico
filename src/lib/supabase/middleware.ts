@@ -27,8 +27,13 @@ export async function updateSession(request: NextRequest) {
 
   const { pathname } = request.nextUrl;
 
-  // Public routes
-  if (pathname === '/login' || pathname === '/kiosk' || pathname.startsWith('/api/scan')) {
+  // Public routes — no auth required
+  if (
+    pathname === '/login' ||
+    pathname === '/kiosk' ||
+    pathname === '/unauthorized' ||
+    pathname.startsWith('/api/scan')
+  ) {
     return supabaseResponse;
   }
 

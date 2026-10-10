@@ -3,6 +3,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { ScanResult } from '@/types';
 import { format } from 'date-fns';
 import { CheckCircle, XCircle, AlertCircle, BookOpen } from 'lucide-react';
+import { notifyDashboard } from '@/lib/dashboardChannel';
 
 type KioskState = 'scanning' | 'success' | 'error' | 'info';
 
@@ -68,6 +69,8 @@ export default function KioskPage() {
           subtitle: isCheckIn ? 'Checked In' : 'Checked Out',
           detail: result.time,
         });
+        // Notify any open dashboard tabs to refresh immediately
+        notifyDashboard();
       } else {
         const isAlreadyIn = result.code === 'already_checked_in';
         setDisplay({

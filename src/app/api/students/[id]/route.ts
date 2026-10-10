@@ -4,38 +4,77 @@ import { requireAdmin } from '@/lib/auth';
 import { logAuditEvent } from '@/lib/audit';
 import { z } from 'zod';
 
+const ParentUpdateSchema = z.object({
+  parent_id: z.string().uuid().optional(),
+  first_name: z.string().min(1).max(100).trim().optional(),
+  last_name: z.string().min(1).max(100).trim().optional(),
+  phone_number: z.string().min(7).max(20).trim().optional(),
+  notification_enabled: z.boolean().optional(),
+});
+
 const UpdateStudentSchema = z.object({
   first_name: z.string().min(1).max(100).trim().optional(),
   last_name: z.string().min(1).max(100).trim().optional(),
   barcode_id: z.string().min(1).max(200).trim().nullable().optional(),
-  subjects: z.number().int().min(1).max(10).optional(),
+  subjects: z.number().int().min(1).max(2).optional(),
   allocated_minutes: z.number().int().min(1).max(480).optional(),
   active: z.boolean().optional(),
-  parent: z.object({
-    parent_id: z.string().uuid().optional(),
-    first_name: z.string().min(1).max(100).trim().optional(),
-    last_name: z.string().min(1).max(100).trim().optional(),
-    phone_number: z.string().min(7).max(20).trim().optional(),
-    notification_enabled: z.boolean().optional(),
-  }).optional(),
+  parent: ParentUpdateSchema.optional(),
+  parent2: ParentUpdateSchema.optional(),
 });
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const user = await requireAdmin();
+    await requireAdmin();
     const { id } = await params;
     const supabase = createServiceClient();
 
     const { data, error } = await supabase
       .from('students')
-      .select('*, parent:parent_id(*)')
+      .select('*, parent:parent_id(*), parent2:parent2_id(*)')
       .eq('student_id', id)
       .single();
 
     if (error || !data) return NextResponse.json({ error: 'Not found' }, { status: 404 });
     return NextResponse.json(data);
-  } catch (err) {
+  } catch {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+}
+
+/** Upsert a parent: update if parent_id provided, create otherwise. Returns the parent_id. */
+async function upsertParent(
+  supabase: ReturnType<typeof createServiceClient>,
+  parentData: z.infer<typeof ParentUpdateSchema>,
+  studentId: string,
+  field: 'parent_id' | 'parent2_id'
+): Promise<string | null> {
+  if (parentData.parent_id) {
+    // Update existing parent row
+    await supabase.from('parents').update({
+      first_name: parentData.first_name,
+      last_name: parentData.last_name,
+      phone_number: parentData.phone_number,
+      notification_enabled: parentData.notification_enabled,
+    }).eq('parent_id', parentData.parent_id);
+    return parentData.parent_id;
+  } else {
+    // Create new parent and link to student
+    const { data: newParent } = await supabase
+      .from('parents')
+      .insert({
+        first_name: parentData.first_name!,
+        last_name: parentData.last_name!,
+        phone_number: parentData.phone_number ?? '',
+        notification_enabled: parentData.notification_enabled ?? true,
+      })
+      .select()
+      .single();
+    if (newParent) {
+      await supabase.from('students').update({ [field]: newParent.parent_id }).eq('student_id', studentId);
+      return newParent.parent_id;
+    }
+    return null;
   }
 }
 
@@ -74,32 +113,14 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       }
     }
 
-    // Update parent if provided
+    // Handle parent 1 upsert
     if (data.parent) {
-      const { parent } = data;
-      if (parent.parent_id) {
-        await supabase.from('parents').update({
-          first_name: parent.first_name,
-          last_name: parent.last_name,
-          phone_number: parent.phone_number,
-          notification_enabled: parent.notification_enabled,
-        }).eq('parent_id', parent.parent_id);
-      } else {
-        // Create new parent
-        const { data: newParent } = await supabase
-          .from('parents')
-          .insert({
-            first_name: parent.first_name!,
-            last_name: parent.last_name!,
-            phone_number: parent.phone_number!,
-            notification_enabled: parent.notification_enabled ?? true,
-          })
-          .select()
-          .single();
-        if (newParent) {
-          await supabase.from('students').update({ parent_id: newParent.parent_id }).eq('student_id', id);
-        }
-      }
+      await upsertParent(supabase, data.parent, id, 'parent_id');
+    }
+
+    // Handle parent 2 upsert
+    if (data.parent2) {
+      await upsertParent(supabase, data.parent2, id, 'parent2_id');
     }
 
     const updatePayload: Record<string, unknown> = {};
@@ -114,7 +135,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       .from('students')
       .update(updatePayload)
       .eq('student_id', id)
-      .select('*, parent:parent_id(*)')
+      .select('*, parent:parent_id(*), parent2:parent2_id(*)')
       .single();
 
     if (error) throw error;

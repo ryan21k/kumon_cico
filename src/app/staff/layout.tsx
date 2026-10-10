@@ -16,10 +16,9 @@ export default async function StaffLayout({ children }: { children: React.ReactN
     .single();
 
   if (!appUser) redirect('/login');
-  // Admins can access staff routes too (they are also instructors)
-  if (appUser.role !== 'staff' && appUser.role !== 'admin') redirect('/login');
-  // But if admin, redirect to admin area
+  if (appUser.role === 'guest') redirect('/guest');
   if (appUser.role === 'admin') redirect('/admin');
+  if (appUser.role !== 'staff') redirect('/unauthorized');
 
   return (
     <AppShell role="staff" userName={appUser.email}>

@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServiceClient } from '@/lib/supabase/server';
-import { requireAuth } from '@/lib/auth';
+import { requireStaffOrAdmin } from '@/lib/auth';
 
 export async function GET(request: NextRequest) {
   try {
-    const user = await requireAuth();
+    const user = await requireStaffOrAdmin();
     const { searchParams } = new URL(request.url);
     const staffId = searchParams.get('staff_id');
     const startDate = searchParams.get('start');

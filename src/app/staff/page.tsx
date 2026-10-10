@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Table, TableHead, TableBody, Th, Td, Tr } from '@/components/ui/Table';
 import { format } from 'date-fns';
 import { Users } from 'lucide-react';
+import { subscribeDashboard } from '@/lib/dashboardChannel';
 
 interface DashboardData {
   students_currently_in: number;
@@ -31,8 +32,12 @@ export default function StaffDashboard() {
 
   useEffect(() => {
     load();
-    const id = setInterval(load, 60000);
-    return () => clearInterval(id);
+    const pollInterval = setInterval(load, 10000);
+    const unsubscribe = subscribeDashboard(load);
+    return () => {
+      clearInterval(pollInterval);
+      unsubscribe();
+    };
   }, [load]);
 
   return (

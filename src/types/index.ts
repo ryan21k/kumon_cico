@@ -1,4 +1,4 @@
-export type UserRole = 'admin' | 'staff';
+export type UserRole = 'admin' | 'staff' | 'guest';
 
 export interface Parent {
   parent_id: string;
@@ -15,11 +15,13 @@ export interface Student {
   last_name: string;
   barcode_id: string | null;
   parent_id: string | null;
+  parent2_id: string | null;
   subjects: number;
   allocated_minutes: number;
   active: boolean;
   created_at: string;
   parent?: Parent;
+  parent2?: Parent;
 }
 
 export interface StaffMember {
