@@ -186,7 +186,27 @@ export function CurrentStudents({ stats, loading, showAllotted = false }: {
         <Table>
           <TableHead>
             <tr>
-              <Th>Name</Th>
+              <Th>
+                <label className="flex items-center gap-3 cursor-pointer whitespace-nowrap">
+                  <input
+                    type="checkbox"
+                    className="size-4 accent-blue-600"
+                    aria-label="Select all students"
+                    disabled={busy}
+                    checked={ids.length === stats.current_students.length}
+                    ref={input => {
+                      if (input) input.indeterminate = ids.length > 0 && ids.length < stats.current_students.length;
+                    }}
+                    onChange={event => {
+                      setNotice('');
+                      setSelected(event.target.checked
+                        ? stats.current_students.map(student => student.attendance_id)
+                        : []);
+                    }}
+                  />
+                  Select all
+                </label>
+              </Th>
               <Th>Checked In</Th>
               <Th>Time Here</Th>
               {showAllotted && <Th>Allotted</Th>}
