@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   LayoutDashboard, Users, UserCheck, ClipboardList,
-  BarChart2, Bell, Settings, LogOut, BookOpen, Clock
+  BarChart2, ChartLine, Bell, Settings, LogOut, BookOpen, Clock
 } from 'lucide-react';
 import { UserRole } from '@/types';
 
@@ -22,6 +22,7 @@ const adminNav: NavItem[] = [
   { href: '/admin/staff', label: 'Staff', icon: <UserCheck size={18} /> },
   { href: '/admin/attendance', label: 'Attendance', icon: <ClipboardList size={18} /> },
   { href: '/admin/reports', label: 'Reports', icon: <BarChart2 size={18} /> },
+  { href: '/admin/analytics', label: 'Analytics', icon: <ChartLine size={18} /> },
   { href: '/admin/notifications', label: 'Notifications', icon: <Bell size={18} /> },
   { href: '/admin/settings', label: 'Settings', icon: <Settings size={18} /> },
 ];
