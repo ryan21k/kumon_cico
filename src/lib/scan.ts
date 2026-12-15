@@ -95,6 +95,7 @@ async function processStudentScan(supabase: SupabaseClient, student: any): Promi
       .from('student_attendance')
       .update({ check_out_time: now })
       .eq('attendance_id', openSession.attendance_id)
+      .is('check_out_time', null)
       .select()
       .single();
 
@@ -214,4 +215,30 @@ async function getCenterName(supabase: SupabaseClient): Promise<string> {
     .eq('key', 'center_name')
     .single();
   return data?.value ?? 'Kumon';
+}
+
+// Only close the selected visits. A repeated request cannot start a new visit.
+export async function checkOutStudents(ids: string[]) {
+  const supabase = createServiceClient();
+  const now = new Date();
+  const { data, error } = await supabase
+    .from('student_attendance')
+    .update({ check_out_time: now.toISOString() })
+    .in('attendance_id', ids)
+    .is('check_out_time', null)
+    .select('attendance_id, student:student_id(first_name, parent:parent_id(notification_enabled, phone_number))');
+
+  if (error) throw error;
+  if (!data.length) return 0;
+
+  const center = await getCenterName(supabase);
+  const time = format(now, 'h:mm a');
+  await Promise.all(data.map(async row => {
+    try {
+      await sendParentNotification(supabase, row.student, row.attendance_id, 'check_out', center, time);
+    } catch {
+      console.error('Parent notification failed for checkout', row.attendance_id);
+    }
+  }));
+  return data.length;
 }

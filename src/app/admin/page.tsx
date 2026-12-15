@@ -1,40 +1,22 @@
 'use client';
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect } from 'react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { StatCard, Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Table, TableHead, TableBody, Th, Td, Tr } from '@/components/ui/Table';
 import { Users, UserCheck, AlertTriangle, Activity } from 'lucide-react';
-import { DashboardStats } from '@/types';
 import { format } from 'date-fns';
-import { subscribeDashboard } from '@/lib/dashboardChannel';
+import { CurrentStudents, DashboardScanner, formatTimeHere, useDashboard } from '@/components/DashboardAttendance';
 
 export default function AdminDashboard() {
-  const [stats, setStats] = useState<DashboardStats | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  const load = useCallback(async () => {
-    const res = await fetch('/api/dashboard');
-    if (res.ok) setStats(await res.json());
-    setLoading(false);
-  }, []);
+  const { stats, loading } = useDashboard();
 
   useEffect(() => {
-    load();
-    // Poll every 10 seconds as a reliable cross-device fallback
-    const pollInterval = setInterval(load, 10000);
-    // Also check overtime on the same cadence
-    const overtimeInterval = setInterval(() => {
+    const timer = setInterval(() => {
       fetch('/api/overtime/check', { method: 'POST' }).catch(() => {});
     }, 10000);
-    // Immediately refresh when the kiosk scans (same browser, any tab)
-    const unsubscribe = subscribeDashboard(load);
-    return () => {
-      clearInterval(pollInterval);
-      clearInterval(overtimeInterval);
-      unsubscribe();
-    };
-  }, [load]);
+    return () => clearInterval(timer);
+  }, []);
 
   const now = new Date();
 
@@ -46,7 +28,7 @@ export default function AdminDashboard() {
       />
 
       <div className="p-8 space-y-8">
-        {/* Stats */}
+        <DashboardScanner />
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           <StatCard
             label="Students Here Now"
@@ -73,49 +55,7 @@ export default function AdminDashboard() {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Current Students */}
-          <Card padding={false}>
-            <div className="px-6 py-4 border-b border-gray-100">
-              <h2 className="text-sm font-semibold text-gray-900 flex items-center gap-2">
-                <Users size={16} className="text-blue-500" />
-                Students Currently Here ({stats?.students_currently_in ?? 0})
-              </h2>
-            </div>
-            {loading ? (
-              <div className="px-6 py-8 text-center text-sm text-gray-400">Loading…</div>
-            ) : !stats?.current_students.length ? (
-              <div className="px-6 py-8 text-center text-sm text-gray-400">No students checked in</div>
-            ) : (
-              <Table>
-                <TableHead>
-                  <tr>
-                    <Th>Name</Th>
-                    <Th>Checked In</Th>
-                    <Th>Elapsed</Th>
-                    <Th>Status</Th>
-                  </tr>
-                </TableHead>
-                <TableBody>
-                  {stats.current_students.map((s) => (
-                    <Tr key={s.attendance_id}>
-                      <Td className="font-medium text-gray-900">{s.name}</Td>
-                      <Td>{format(new Date(s.check_in_time), 'h:mm a')}</Td>
-                      <Td>{s.elapsed_minutes}m</Td>
-                      <Td>
-                        {s.is_overtime ? (
-                          <Badge variant="red">Overtime</Badge>
-                        ) : s.elapsed_minutes >= s.allocated_minutes ? (
-                          <Badge variant="yellow">Due</Badge>
-                        ) : (
-                          <Badge variant="green">Active</Badge>
-                        )}
-                      </Td>
-                    </Tr>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-          </Card>
+          <CurrentStudents stats={stats} loading={loading} />
 
           {/* Recent Activity */}
           <Card padding={false}>
@@ -172,7 +112,7 @@ export default function AdminDashboard() {
                     <Tr key={s.attendance_id}>
                       <Td className="font-medium text-gray-900">{s.name}</Td>
                       <Td>{format(new Date(s.check_in_time), 'h:mm a')}</Td>
-                      <Td>{elapsed}m</Td>
+                      <Td>{formatTimeHere(elapsed)}</Td>
                     </Tr>
                   );
                 })}
